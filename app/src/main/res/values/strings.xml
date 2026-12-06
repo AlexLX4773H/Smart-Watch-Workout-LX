@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">RepPulse Wear</string>
+    <string name="workout_channel_name">Active Workout</string>
+    <string name="workout_channel_description">Keeps rep counting and rest timers active during workouts.</string>
+</resources>

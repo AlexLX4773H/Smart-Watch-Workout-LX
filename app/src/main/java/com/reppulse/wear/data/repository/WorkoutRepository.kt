@@ -9,14 +9,18 @@ import com.reppulse.wear.data.db.WorkoutSessionWithLogs
 import com.reppulse.wear.data.db.WorkoutTemplate
 import com.reppulse.wear.data.db.WorkoutTemplateWithExercises
 import com.reppulse.wear.sensor.MotionProfileType
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
 
 class WorkoutRepository(
     private val dao: WorkoutDao,
 ) {
     private val seedMutex = Mutex()
+    @Volatile
+    private var seededChecked = false
 
     fun observeTemplates(): Flow<List<WorkoutTemplateWithExercises>> =
         dao.observeTemplatesWithExercises()
@@ -48,20 +52,28 @@ class WorkoutRepository(
     }
 
     suspend fun ensureSeeded() {
+        if (seededChecked) return
         seedMutex.withLock {
-            if (dao.getTemplateCount() > 0) return
-            val baseTime = System.currentTimeMillis()
-            DefaultRoutines.presets.forEachIndexed { rIndex, routine ->
-                val templateId = dao.insertTemplate(
-                    DefaultRoutines.toTemplate(routine, createdAt = baseTime - (rIndex * 1000L))
-                )
-                routine.exercises.forEachIndexed { eIndex, exercise ->
-                    val blockId = dao.insertExerciseBlock(
-                        DefaultRoutines.toExerciseBlock(templateId, eIndex, exercise)
-                    )
-                    dao.insertSetPlans(DefaultRoutines.toSetPlans(blockId, exercise.sets))
+            if (seededChecked) return
+            withContext(Dispatchers.IO) {
+                if (dao.getTemplateCount() == 0) {
+                    val baseTime = System.currentTimeMillis()
+                    val payload = DefaultRoutines.presets.mapIndexed { rIndex, routine ->
+                        val template = DefaultRoutines.toTemplate(
+                            routine = routine,
+                            createdAt = baseTime - (rIndex * 1000L),
+                        )
+                        val exercises = routine.exercises.mapIndexed { eIndex, exercise ->
+                            val block = DefaultRoutines.toExerciseBlock(0L, eIndex, exercise)
+                            val sets = DefaultRoutines.toSetPlans(0L, exercise.sets)
+                            block to sets
+                        }
+                        template to exercises
+                    }
+                    dao.insertSeededRoutines(payload)
                 }
             }
+            seededChecked = true
         }
     }
 

@@ -105,6 +105,20 @@ interface WorkoutDao {
     suspend fun insertLoggedSets(loggedSets: List<LoggedSet>)
 
     @Transaction
+    suspend fun insertSeededRoutines(
+        routines: List<Pair<WorkoutTemplate, List<Pair<ExerciseBlock, List<SetPlan>>>>>,
+    ) {
+        if (getTemplateCount() > 0) return
+        routines.forEach { (template, exercises) ->
+            val templateId = insertTemplate(template)
+            exercises.forEach { (block, sets) ->
+                val blockId = insertExerciseBlock(block.copy(templateId = templateId))
+                insertSetPlans(sets.map { it.copy(exerciseBlockId = blockId) })
+            }
+        }
+    }
+
+    @Transaction
     suspend fun saveCompletedSession(
         session: WorkoutSession,
         loggedSets: List<LoggedSet>,

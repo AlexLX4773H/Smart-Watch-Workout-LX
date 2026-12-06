@@ -7,6 +7,10 @@ import android.media.AudioManager
 import android.media.SoundPool
 import android.speech.tts.TextToSpeech
 import android.speech.tts.UtteranceProgressListener
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
 import java.io.File
 import java.io.FileOutputStream
 import java.nio.ByteBuffer
@@ -20,11 +24,13 @@ import kotlin.math.sin
 /**
  * Plays crisp zero-latency synthesized PCM chimes via [SoundPool] and optional voice cues via
  * [TextToSpeech] using transient ducking so background workout music is never killed.
+ * All WAV file generation, SoundPool loading, and TTS startup run off the main thread.
  */
 class AudioFeedbackManager(
     context: Context,
 ) {
     private val appContext = context.applicationContext
+    private val ioScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val audioManager = appContext.getSystemService(Context.AUDIO_SERVICE) as AudioManager
 
     private val sonificationAttributes = AudioAttributes.Builder()
@@ -49,33 +55,40 @@ class AudioFeedbackManager(
         .setAudioAttributes(sonificationAttributes)
         .build()
 
-    private val soundsLoaded = AtomicBoolean(false)
-    private var loadedCount = 0
+    private val initialized = AtomicBoolean(false)
 
-    private val soundRepPip: Int
-    private val soundHalfway: Int
-    private val soundRisingPip: Int
-    private val soundSetFanfare: Int
-    private val soundRestWarn: Int
-    private val soundCountdownBeep: Int
-    private val soundGoWhistle: Int
-    private val soundVictoryChord: Int
+    @Volatile
+    private var soundRepPip: Int = 0
+    @Volatile
+    private var soundHalfway: Int = 0
+    @Volatile
+    private var soundRisingPip: Int = 0
+    @Volatile
+    private var soundSetFanfare: Int = 0
+    @Volatile
+    private var soundRestWarn: Int = 0
+    @Volatile
+    private var soundCountdownBeep: Int = 0
+    @Volatile
+    private var soundGoWhistle: Int = 0
+    @Volatile
+    private var soundVictoryChord: Int = 0
 
     @Volatile
     private var ttsReady = false
+    @Volatile
     private var tts: TextToSpeech? = null
 
     init {
-        val chimeDir = File(appContext.cacheDir, "chimes").apply { mkdirs() }
-        soundPool.setOnLoadCompleteListener { _, _, status ->
-            if (status == 0) {
-                loadedCount += 1
-                if (loadedCount >= 8) {
-                    soundsLoaded.set(true)
-                }
-            }
+        ioScope.launch {
+            ensureInitialized()
         }
+    }
 
+    private fun ensureInitialized() {
+        if (!initialized.compareAndSet(false, true)) return
+
+        val chimeDir = File(appContext.cacheDir, "chimes").apply { mkdirs() }
         soundRepPip = loadTone(chimeDir, "rep_pip.wav", listOf(1046f to 55))
         soundHalfway = loadTone(chimeDir, "halfway.wav", listOf(523f to 75, 784f to 105))
         soundRisingPip = loadTone(chimeDir, "rising_pip.wav", listOf(1318f to 65))
@@ -85,27 +98,29 @@ class AudioFeedbackManager(
         soundGoWhistle = loadTone(chimeDir, "go.wav", listOf(784f to 70, 1046f to 150))
         soundVictoryChord = loadTone(chimeDir, "victory.wav", listOf(523f to 80, 659f to 80, 784f to 80, 1046f to 220))
 
-        tts = TextToSpeech(appContext) { status ->
-            if (status == TextToSpeech.SUCCESS) {
-                val langResult = tts?.setLanguage(Locale.US)
-                ttsReady = langResult != TextToSpeech.LANG_MISSING_DATA &&
-                    langResult != TextToSpeech.LANG_NOT_SUPPORTED
-                tts?.setAudioAttributes(speechAttributes)
-                tts?.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
-                    override fun onStart(utteranceId: String?) = Unit
-                    override fun onDone(utteranceId: String?) {
-                        abandonTransientDuckFocus()
-                    }
+        runCatching {
+            tts = TextToSpeech(appContext) { status ->
+                if (status == TextToSpeech.SUCCESS) {
+                    val langResult = tts?.setLanguage(Locale.US)
+                    ttsReady = langResult != TextToSpeech.LANG_MISSING_DATA &&
+                        langResult != TextToSpeech.LANG_NOT_SUPPORTED
+                    tts?.setAudioAttributes(speechAttributes)
+                    tts?.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
+                        override fun onStart(utteranceId: String?) = Unit
+                        override fun onDone(utteranceId: String?) {
+                            abandonTransientDuckFocus()
+                        }
 
-                    @Deprecated("Deprecated in API 21")
-                    override fun onError(utteranceId: String?) {
-                        abandonTransientDuckFocus()
-                    }
+                        @Deprecated("Deprecated in API 21")
+                        override fun onError(utteranceId: String?) {
+                            abandonTransientDuckFocus()
+                        }
 
-                    override fun onError(utteranceId: String?, errorCode: Int) {
-                        abandonTransientDuckFocus()
-                    }
-                })
+                        override fun onError(utteranceId: String?, errorCode: Int) {
+                            abandonTransientDuckFocus()
+                        }
+                    })
+                }
             }
         }
     }
@@ -237,13 +252,13 @@ class AudioFeedbackManager(
             putInt(36 + dataSize)
             put("WAVE".toByteArray())
             put("fmt ".toByteArray())
-            putInt(16) // PCM chunk size
-            putShort(1) // AudioFormat = PCM
-            putShort(1) // Channels = Mono
+            putInt(16)
+            putShort(1)
+            putShort(1)
             putInt(sampleRate)
-            putInt(sampleRate * 2) // ByteRate
-            putShort(2) // BlockAlign
-            putShort(16) // BitsPerSample
+            putInt(sampleRate * 2)
+            putShort(2)
+            putShort(16)
             put("data".toByteArray())
             putInt(dataSize)
         }

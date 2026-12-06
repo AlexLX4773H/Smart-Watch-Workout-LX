@@ -13,9 +13,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.Edit
-import androidx.compose.material.icons.rounded.KeyboardVoice
 import androidx.compose.material.icons.rounded.PlayArrow
-import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -23,6 +21,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.wear.compose.foundation.lazy.TransformingLazyColumn
@@ -44,6 +43,7 @@ import androidx.wear.compose.material3.lazy.rememberTransformationSpec
 import androidx.wear.compose.material3.lazy.transformedHeight
 import androidx.wear.input.RemoteInputIntentHelper
 import androidx.wear.input.wearableExtender
+import com.reppulse.wear.R
 import com.reppulse.wear.data.db.ExerciseBlock
 import com.reppulse.wear.data.db.ExerciseBlockWithSets
 import com.reppulse.wear.data.db.SetPlan
@@ -268,7 +268,7 @@ fun RoutineEditorScreen(
                                 modifier = Modifier.weight(1f),
                                 icon = {
                                     Icon(
-                                        imageVector = Icons.Rounded.Tune,
+                                        painter = painterResource(R.drawable.ic_tune),
                                         contentDescription = null,
                                         modifier = Modifier.size(16.dp),
                                     )
@@ -387,7 +387,7 @@ fun RoutineEditorScreen(
                         modifier = Modifier.fillMaxWidth(),
                         icon = {
                             Icon(
-                                imageVector = Icons.Rounded.KeyboardVoice,
+                                painter = painterResource(R.drawable.ic_voice),
                                 contentDescription = null,
                                 modifier = Modifier.size(ButtonDefaults.IconSize),
                             )

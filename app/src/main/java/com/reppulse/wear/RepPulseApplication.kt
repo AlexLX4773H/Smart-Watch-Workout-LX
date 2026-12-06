@@ -51,11 +51,17 @@ class AppContainer(private val application: Application) {
     }
 
     init {
+        appScope.launch(Dispatchers.IO) {
+            workoutRepository.ensureSeeded()
+            // Pre-warm feedback chimes & TTS off the main thread so first rep is lag-free
+            feedbackCoordinator
+        }
         appScope.launch {
             settingsRepository.settings.collect { settings ->
                 workoutEngine.updateRuntimePreferences(
                     sensitivity = settings.sensitivity,
                     autoAdvance = settings.autoAdvanceAfterRest,
+                    sensorDebugOverlay = settings.sensorDebugOverlay,
                 )
             }
         }

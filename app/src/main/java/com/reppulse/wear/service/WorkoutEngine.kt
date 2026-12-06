@@ -58,7 +58,6 @@ data class WorkoutState(
     val totalRepsCompleted: Int = 0,
     val loggedSets: List<LoggedSet> = emptyList(),
     val savedSessionId: Long? = null,
-    val sensorDebugInfo: RepDetectionUpdate? = null,
     val isMotionActive: Boolean = false,
 ) {
     val isSessionOngoing: Boolean
@@ -87,9 +86,16 @@ class WorkoutEngine(
     private val _state = MutableStateFlow(WorkoutState())
     val state: StateFlow<WorkoutState> = _state.asStateFlow()
 
+    // Separate stream for optional debug overlay so 50 Hz sensor ticks do not recompose the main workout UI
+    private val _debugTelemetry = MutableStateFlow<RepDetectionUpdate?>(null)
+    val debugTelemetry: StateFlow<RepDetectionUpdate?> = _debugTelemetry.asStateFlow()
+
     private var steps: List<WorkoutStep> = emptyList()
     private var currentSensitivity: SensitivityLevel = SensitivityLevel.BALANCED
     private var autoAdvanceAfterRest: Boolean = true
+    @Volatile
+    private var debugOverlayEnabled: Boolean = false
+    private var lastDebugEmitMs: Long = 0L
 
     private var detector = RepDetectorEngine(ExerciseMotionProfile.preset(MotionProfileType.CUSTOM))
     private var workoutStartedAtMs: Long = 0L
@@ -102,10 +108,15 @@ class WorkoutEngine(
     fun updateRuntimePreferences(
         sensitivity: SensitivityLevel,
         autoAdvance: Boolean,
+        sensorDebugOverlay: Boolean = debugOverlayEnabled,
     ) {
         val sensitivityChanged = currentSensitivity != sensitivity
         currentSensitivity = sensitivity
         autoAdvanceAfterRest = autoAdvance
+        debugOverlayEnabled = sensorDebugOverlay
+        if (!sensorDebugOverlay && _debugTelemetry.value != null) {
+            _debugTelemetry.value = null
+        }
         if (sensitivityChanged && _state.value.isSessionOngoing) {
             val step = steps.getOrNull(_state.value.overallStepIndex)
             if (step != null) {
@@ -123,9 +134,11 @@ class WorkoutEngine(
         completedLogs.clear()
         workoutStartedAtMs = clockMs()
         currentSetStartedAtMs = workoutStartedAtMs
+        lastDebugEmitMs = 0L
 
         val first = steps[0]
         detector = RepDetectorEngine(resolveProfile(first))
+        _debugTelemetry.value = null
 
         _state.value = WorkoutState(
             phase = WorkoutPhase.ACTIVE_SET,
@@ -145,7 +158,6 @@ class WorkoutEngine(
             totalRepsCompleted = 0,
             loggedSets = emptyList(),
             savedSessionId = null,
-            sensorDebugInfo = null,
             isMotionActive = false,
         )
 
@@ -158,11 +170,19 @@ class WorkoutEngine(
 
         val update = detector.process(sample)
         val active = update.signal > update.lowerThreshold
-        _state.update {
-            it.copy(
-                sensorDebugInfo = update,
-                isMotionActive = active,
-            )
+
+        if (debugOverlayEnabled) {
+            val shouldEmitDebug = update.repJustCounted ||
+                update.rejectedReason != null ||
+                (sample.timestampMs - lastDebugEmitMs) >= 100L
+            if (shouldEmitDebug) {
+                lastDebugEmitMs = sample.timestampMs
+                _debugTelemetry.value = update
+            }
+        }
+
+        if (active != current.isMotionActive) {
+            _state.update { it.copy(isMotionActive = active) }
         }
 
         if (update.repJustCounted) {
@@ -266,6 +286,7 @@ class WorkoutEngine(
         steps = emptyList()
         completedLogs.clear()
         detector.reset()
+        _debugTelemetry.value = null
         _state.value = WorkoutState()
     }
 
@@ -332,6 +353,7 @@ class WorkoutEngine(
         }
 
         val nextStep = steps[nextStepIndex]
+        _debugTelemetry.value = null
         _state.update {
             it.copy(
                 phase = WorkoutPhase.RESTING,
@@ -378,6 +400,8 @@ class WorkoutEngine(
 
         detector = RepDetectorEngine(resolveProfile(nextStep))
         currentSetStartedAtMs = clockMs()
+        lastDebugEmitMs = 0L
+        _debugTelemetry.value = null
         val nextPhase = if (autoStartOverride) {
             WorkoutPhase.ACTIVE_SET
         } else {
@@ -406,7 +430,6 @@ class WorkoutEngine(
                 nextSetPreview = formatPreview(steps.getOrNull(nextIndex + 1)),
                 loggedSets = completedLogs.toList(),
                 totalRepsCompleted = completedLogs.sumOf { log -> log.actualReps },
-                sensorDebugInfo = null,
                 isMotionActive = false,
             )
         }
@@ -421,6 +444,7 @@ class WorkoutEngine(
         val snapshot = completedLogs.toList()
 
         onFeedback(FeedbackEvent.WorkoutComplete(totalReps))
+        _debugTelemetry.value = null
 
         _state.update {
             it.copy(

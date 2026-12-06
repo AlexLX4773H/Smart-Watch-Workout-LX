@@ -38,6 +38,9 @@ data class UserSettings(
 class UserSettingsRepository(
     private val context: Context,
 ) {
+    @Volatile
+    private var cachedSettings: UserSettings = UserSettings()
+
     private object Keys {
         val HAPTICS_ENABLED = booleanPreferencesKey("haptics_enabled")
         val SPEAKER_TONES_ENABLED = booleanPreferencesKey("speaker_tones_enabled")
@@ -65,8 +68,10 @@ class UserSettingsRepository(
             } else {
                 false
             },
-        )
+        ).also { cachedSettings = it }
     }
+
+    fun latestSnapshot(): UserSettings = cachedSettings
 
     suspend fun setHapticsEnabled(enabled: Boolean) {
         context.settingsDataStore.edit { it[Keys.HAPTICS_ENABLED] = enabled }

@@ -2,15 +2,11 @@ package com.reppulse.wear.ui.screens
 
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.size
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.VolumeUp
-import androidx.compose.material.icons.rounded.BugReport
-import androidx.compose.material.icons.rounded.GraphicEq
-import androidx.compose.material.icons.rounded.Vibration
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.wear.compose.foundation.lazy.TransformingLazyColumn
@@ -28,6 +24,7 @@ import androidx.wear.compose.material3.Text
 import androidx.wear.compose.material3.lazy.rememberTransformationSpec
 import androidx.wear.compose.material3.lazy.transformedHeight
 import com.reppulse.wear.BuildConfig
+import com.reppulse.wear.R
 import com.reppulse.wear.data.preferences.UserSettings
 import com.reppulse.wear.data.preferences.UserSettingsRepository
 import com.reppulse.wear.feedback.FeedbackCoordinator
@@ -137,7 +134,7 @@ fun SettingsScreen(
                         .transformedHeight(this, transformationSpec),
                     icon = {
                         Icon(
-                            imageVector = Icons.Rounded.Vibration,
+                            painter = painterResource(R.drawable.ic_vibration),
                             contentDescription = null,
                             modifier = Modifier.size(ButtonDefaults.IconSize),
                         )
@@ -155,7 +152,7 @@ fun SettingsScreen(
                         .transformedHeight(this, transformationSpec),
                     icon = {
                         Icon(
-                            imageVector = Icons.AutoMirrored.Rounded.VolumeUp,
+                            painter = painterResource(R.drawable.ic_volume_up),
                             contentDescription = null,
                             modifier = Modifier.size(ButtonDefaults.IconSize),
                         )
@@ -183,7 +180,7 @@ fun SettingsScreen(
                         .transformedHeight(this, transformationSpec),
                     icon = {
                         Icon(
-                            imageVector = Icons.Rounded.GraphicEq,
+                            painter = painterResource(R.drawable.ic_graphic_eq),
                             contentDescription = null,
                             modifier = Modifier.size(ButtonDefaults.IconSize),
                         )
@@ -235,7 +232,7 @@ fun SettingsScreen(
                             .transformedHeight(this, transformationSpec),
                         icon = {
                             Icon(
-                                imageVector = Icons.Rounded.BugReport,
+                                painter = painterResource(R.drawable.ic_bug_report),
                                 contentDescription = null,
                                 modifier = Modifier.size(ButtonDefaults.IconSize),
                             )

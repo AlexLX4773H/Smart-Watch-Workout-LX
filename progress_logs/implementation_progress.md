@@ -36,9 +36,12 @@ Executed `.\gradlew.bat testDebugUnitTest compileDebugAndroidTestKotlin assemble
   - `com.reppulse.wear.sensor.CalibrationRecorderTest` — 1 passed
   - `com.reppulse.wear.sensor.RepDetectorEngineTest` — 6 passed
   - `com.reppulse.wear.service.WorkoutEngineTest` — 2 passed
-- **Instrumented Tests (`compileDebugAndroidTestKotlin`):** Compiled cleanly (`app/src/androidTest/java/com/reppulse/wear/data/db/WorkoutDaoInstrumentedTest.kt`). *Not executed on hardware/emulator because no ADB device was attached (`adb devices` returned empty).*
-- **Debug APK (`assembleDebug`):** `app/build/outputs/apk/debug/app-debug.apk`
-- **Release APK (`assembleRelease` + `minifyReleaseWithR8` + `lintVitalRelease`):** `app/build/outputs/apk/release/app-release-unsigned.apk` (becomes signed `app-release.apk` once `keystore.properties` is configured locally)
+- **Instrumented Tests (`connectedDebugAndroidTest` on `SM-R890 - 16`):** **2 / 2 passed** (`WorkoutDaoInstrumentedTest` ran on Galaxy Watch 4 Classic — `0` failures, `0` skipped).
+- **Debug APK (`assembleDebug`):** `app/build/outputs/apk/debug/app-debug.apk` (~40 MB after replacing `material-icons-extended` with `material-icons-core` + 12 vector drawables)
+- **Release APK (`assembleRelease` + `minifyReleaseWithR8` + `lintVitalRelease`):** `app/build/outputs/apk/release/app-release-unsigned.apk` (~2.8 MB; becomes signed `app-release.apk` once `keystore.properties` is configured locally)
+- **Bug & Performance Fixes Applied:**
+  - Added `HIGH_SAMPLING_RATE_SENSORS` to `AndroidManifest.xml`, runtime `ACTIVITY_RECOGNITION` request in `MainActivity.kt`, and resilient `startForeground` handling in `WorkoutForegroundService.kt` (resolved `SecurityException` on `FOREGROUND_SERVICE_HEALTH`).
+  - Removed `material-icons-extended` (~31 MB DEX reduction), separated/throttled `WorkoutEngine.debugTelemetry` from `WorkoutState` (eliminated 50 Hz Compose recompositions), moved WAV synthesis & TTS initialization onto `Dispatchers.IO`, and made `WorkoutRepository.ensureSeeded()` a single atomic Room `@Transaction`.
 - **Room Schema Export:** `app/schemas/com.reppulse.wear.data.db.AppDatabase/1.json`
 
 ---

@@ -17,9 +17,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Close
-import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PlayArrow
-import androidx.compose.material.icons.rounded.Remove
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -30,6 +28,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -50,6 +49,7 @@ import androidx.wear.compose.material3.ProgressIndicatorDefaults
 import androidx.wear.compose.material3.Text
 import androidx.wear.tooling.preview.devices.WearDevices
 import com.reppulse.wear.AppContainer
+import com.reppulse.wear.R
 import com.reppulse.wear.data.preferences.UserSettings
 import com.reppulse.wear.sensor.RepDetectionUpdate
 import com.reppulse.wear.sensor.RepPhase
@@ -69,6 +69,7 @@ fun ActiveWorkoutScreen(
     val engine = container.workoutEngine
     val state by engine.state.collectAsStateWithLifecycle()
     val settings by container.settingsRepository.settings.collectAsStateWithLifecycle(initialValue = UserSettings())
+    val debugTelemetry by engine.debugTelemetry.collectAsStateWithLifecycle()
     var showEndConfirm by remember { mutableStateOf(false) }
 
     LaunchedEffect(templateId) {
@@ -108,6 +109,7 @@ fun ActiveWorkoutScreen(
     ActiveWorkoutContent(
         state = state,
         showDebugOverlay = settings.sensorDebugOverlay,
+        debugTelemetry = if (settings.sensorDebugOverlay) debugTelemetry else null,
         onManualAdjustRep = { engine.manualAdjustRep(it) },
         onTogglePause = {
             if (state.phase == WorkoutPhase.PAUSED) {
@@ -145,6 +147,7 @@ fun ActiveWorkoutScreen(
 fun ActiveWorkoutContent(
     state: WorkoutState,
     showDebugOverlay: Boolean,
+    debugTelemetry: RepDetectionUpdate? = null,
     onManualAdjustRep: (Int) -> Unit,
     onTogglePause: () -> Unit,
     onEndSetEarly: () -> Unit,
@@ -217,7 +220,7 @@ fun ActiveWorkoutContent(
             )
 
             if (showDebugOverlay) {
-                val dbg = state.sensorDebugInfo
+                val dbg = debugTelemetry
                 val debugText = if (dbg != null) {
                     val reason = dbg.rejectedReason?.let { " [$it]" } ?: ""
                     "sig=${"%.2f".format(dbg.signal)} thr=${"%.1f".format(dbg.upperThreshold)} ${dbg.phase.name.take(4)}$reason"
@@ -258,7 +261,7 @@ fun ActiveWorkoutContent(
                     modifier = Modifier.size(34.dp),
                 ) {
                     Icon(
-                        imageVector = Icons.Rounded.Remove,
+                        painter = painterResource(R.drawable.ic_remove),
                         contentDescription = "Decrease rep",
                         modifier = Modifier.size(18.dp),
                     )
@@ -320,11 +323,19 @@ fun ActiveWorkoutContent(
                     ),
                     modifier = Modifier.size(38.dp),
                 ) {
-                    Icon(
-                        imageVector = if (isPaused) Icons.Rounded.PlayArrow else Icons.Rounded.Pause,
-                        contentDescription = if (isPaused) "Resume" else "Pause",
-                        modifier = Modifier.size(20.dp),
-                    )
+                    if (isPaused) {
+                        Icon(
+                            imageVector = Icons.Rounded.PlayArrow,
+                            contentDescription = "Resume",
+                            modifier = Modifier.size(20.dp),
+                        )
+                    } else {
+                        Icon(
+                            painter = painterResource(R.drawable.ic_pause),
+                            contentDescription = "Pause",
+                            modifier = Modifier.size(20.dp),
+                        )
+                    }
                 }
 
                 FilledTonalButton(
@@ -365,17 +376,17 @@ private fun ActiveWorkoutPreview() {
                 currentRep = 9,
                 targetReps = 15,
                 isMotionActive = true,
-                sensorDebugInfo = RepDetectionUpdate(
-                    signal = 2.84f,
-                    phase = RepPhase.IN_REP_ASCENT,
-                    repCount = 9,
-                    repJustCounted = false,
-                    currentPeak = 3.1f,
-                    upperThreshold = 2.4f,
-                    lowerThreshold = 0.85f,
-                ),
             ),
             showDebugOverlay = true,
+            debugTelemetry = RepDetectionUpdate(
+                signal = 2.84f,
+                phase = RepPhase.IN_REP_ASCENT,
+                repCount = 9,
+                repJustCounted = false,
+                currentPeak = 3.1f,
+                upperThreshold = 2.4f,
+                lowerThreshold = 0.85f,
+            ),
             onManualAdjustRep = {},
             onTogglePause = {},
             onEndSetEarly = {},

@@ -9,6 +9,7 @@ import android.content.Intent
 import android.content.pm.ServiceInfo
 import android.os.Build
 import android.os.PowerManager
+import android.util.Log
 import androidx.core.app.NotificationCompat
 import androidx.lifecycle.LifecycleService
 import androidx.lifecycle.lifecycleScope
@@ -18,6 +19,7 @@ import com.reppulse.wear.MainActivity
 import com.reppulse.wear.R
 import com.reppulse.wear.RepPulseApplication
 import com.reppulse.wear.data.preferences.UserSettings
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -34,6 +36,7 @@ class WorkoutForegroundService : LifecycleService() {
     private var wakeLock: PowerManager.WakeLock? = null
     private var sensorCollectionJob: Job? = null
     private var isForegroundStarted = false
+    private var lastNotificationSummary: String? = null
 
     private val notificationManager by lazy {
         getSystemService(NotificationManager::class.java)
@@ -57,13 +60,19 @@ class WorkoutForegroundService : LifecycleService() {
         lifecycleScope.launch {
             combine(
                 engine.state.map {
-                    Triple(it.phase, it.currentExerciseName, "${it.currentRep}/${it.targetReps}")
+                    StatusKey(
+                        phase = it.phase,
+                        summary = buildStatusSummary(it),
+                    )
                 }.distinctUntilChanged(),
-                container.settingsRepository.settings,
-            ) { (phase, _, _), settings ->
-                phase to settings
-            }.collect { (phase, settings) ->
-                handlePhaseChange(phase, settings, engine.state.value)
+                container.settingsRepository.settings
+                    .map { it.effectiveSimulatedSensors }
+                    .distinctUntilChanged(),
+            ) { key, simulated ->
+                key to simulated
+            }.collect { (key, _) ->
+                val settings = container.settingsRepository.latestSnapshot()
+                handlePhaseChange(key.phase, settings, engine.state.value)
             }
         }
     }
@@ -77,7 +86,10 @@ class WorkoutForegroundService : LifecycleService() {
 
         val state = (application as RepPulseApplication).container.workoutEngine.state.value
         promoteForeground(state)
-        return START_STICKY
+        if (!state.isSessionOngoing) {
+            stopWorkoutService()
+        }
+        return START_NOT_STICKY
     }
 
     private fun handlePhaseChange(
@@ -99,7 +111,7 @@ class WorkoutForegroundService : LifecycleService() {
                 releaseWakeLock()
                 stopSensorCollection()
                 if (isForegroundStarted) {
-                    notificationManager.notify(NOTIFICATION_ID, buildOngoingNotification(state))
+                    updateNotificationIfChanged(state)
                 }
             }
 
@@ -115,7 +127,7 @@ class WorkoutForegroundService : LifecycleService() {
         if (sensorCollectionJob?.isActive == true) return
         val container = (application as RepPulseApplication).container
         val source = container.sensorSource(settings)
-        sensorCollectionJob = lifecycleScope.launch {
+        sensorCollectionJob = lifecycleScope.launch(Dispatchers.Default) {
             source.sampleFlow().collect { sample ->
                 container.workoutEngine.onSensorSample(sample)
             }
@@ -142,24 +154,57 @@ class WorkoutForegroundService : LifecycleService() {
     }
 
     private fun promoteForeground(state: WorkoutState) {
-        val notification = buildOngoingNotification(state)
+        val summary = buildStatusSummary(state)
         if (!isForegroundStarted) {
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
-                startForeground(
-                    NOTIFICATION_ID,
-                    notification,
-                    ServiceInfo.FOREGROUND_SERVICE_TYPE_HEALTH,
-                )
-            } else {
-                startForeground(NOTIFICATION_ID, notification)
+            val notification = buildOngoingNotification(state, summary)
+            val started = runCatching {
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+                    startForeground(
+                        NOTIFICATION_ID,
+                        notification,
+                        ServiceInfo.FOREGROUND_SERVICE_TYPE_HEALTH,
+                    )
+                } else {
+                    startForeground(NOTIFICATION_ID, notification)
+                }
             }
-            isForegroundStarted = true
+            if (started.isSuccess) {
+                isForegroundStarted = true
+                lastNotificationSummary = summary
+            } else {
+                Log.e(TAG, "Failed to start foreground health service", started.exceptionOrNull())
+                runCatching {
+                    startForeground(NOTIFICATION_ID, notification)
+                    isForegroundStarted = true
+                    lastNotificationSummary = summary
+                }
+            }
         } else {
-            notificationManager.notify(NOTIFICATION_ID, notification)
+            updateNotificationIfChanged(state, summary)
         }
     }
 
-    private fun buildOngoingNotification(state: WorkoutState): Notification {
+    private fun updateNotificationIfChanged(
+        state: WorkoutState,
+        summary: String = buildStatusSummary(state),
+    ) {
+        if (summary == lastNotificationSummary) return
+        lastNotificationSummary = summary
+        notificationManager.notify(NOTIFICATION_ID, buildOngoingNotification(state, summary))
+    }
+
+    private fun buildStatusSummary(state: WorkoutState): String = when (state.phase) {
+        WorkoutPhase.ACTIVE_SET -> "${state.currentExerciseName}: ${state.currentRep}/${state.targetReps}"
+        WorkoutPhase.RESTING -> "Rest ${state.restRemainingSeconds}s"
+        WorkoutPhase.PAUSED -> "Paused (${state.currentExerciseName})"
+        WorkoutPhase.WAITING_TO_START_SET -> "Ready: ${state.currentExerciseName}"
+        else -> "Workout active"
+    }
+
+    private fun buildOngoingNotification(
+        state: WorkoutState,
+        statusSummary: String,
+    ): Notification {
         val launchIntent = Intent(this, MainActivity::class.java).apply {
             flags = Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
         }
@@ -169,14 +214,6 @@ class WorkoutForegroundService : LifecycleService() {
             launchIntent,
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
         )
-
-        val statusSummary = when (state.phase) {
-            WorkoutPhase.ACTIVE_SET -> "${state.currentExerciseName}: ${state.currentRep}/${state.targetReps}"
-            WorkoutPhase.RESTING -> "Rest ${state.restRemainingSeconds}s"
-            WorkoutPhase.PAUSED -> "Paused (${state.currentExerciseName})"
-            WorkoutPhase.WAITING_TO_START_SET -> "Ready: ${state.currentExerciseName}"
-            else -> "Workout active"
-        }
 
         val builder = NotificationCompat.Builder(this, CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_workout_notification)
@@ -217,6 +254,7 @@ class WorkoutForegroundService : LifecycleService() {
     private fun stopWorkoutService() {
         releaseWakeLock()
         stopSensorCollection()
+        lastNotificationSummary = null
         if (isForegroundStarted) {
             stopForeground(STOP_FOREGROUND_REMOVE)
             isForegroundStarted = false
@@ -230,21 +268,33 @@ class WorkoutForegroundService : LifecycleService() {
         super.onDestroy()
     }
 
+    private data class StatusKey(
+        val phase: WorkoutPhase,
+        val summary: String,
+    )
+
     companion object {
+        private const val TAG = "WorkoutForegroundSvc"
         private const val CHANNEL_ID = "workout_channel_id"
         private const val NOTIFICATION_ID = 4041
         private const val ACTION_STOP = "com.reppulse.wear.action.STOP_WORKOUT"
 
         fun start(context: Context) {
             val intent = Intent(context, WorkoutForegroundService::class.java)
-            context.startForegroundService(intent)
+            runCatching {
+                context.startForegroundService(intent)
+            }.onFailure { err ->
+                Log.e(TAG, "Could not start foreground workout service", err)
+            }
         }
 
         fun stop(context: Context) {
             val intent = Intent(context, WorkoutForegroundService::class.java).apply {
                 action = ACTION_STOP
             }
-            context.startService(intent)
+            runCatching {
+                context.startService(intent)
+            }
         }
     }
 }

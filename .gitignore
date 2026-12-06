@@ -1,0 +1,60 @@
+# Built Android / Wear OS application files
+*.apk
+*.ap_
+*.aab
+*.dex
+*.class
+
+# Generated directories & Gradle build output
+bin/
+gen/
+out/
+release/
+build/
+app/build/
+.gradle/
+.kotlin/
+.gradletasknamecache
+gradle-app.setting
+
+# Keep Gradle wrapper jar
+!gradle/wrapper/gradle-wrapper.jar
+
+# Local SDK configuration & signing secrets
+local.properties
+*.jks
+*.keystore
+keystore.properties
+signing.properties
+google-services.json
+
+# Android Studio / IntelliJ IDEA
+.idea/
+*.iml
+
+# Android profiling, captures & native build caches
+captures/
+.externalNativeBuild/
+.cxx/
+*.hprof
+*.log
+hs_err_pid*
+replay_pid*
+
+# Editors & swap files
+.vscode/
+*.swp
+*.swo
+*~
+
+# Environment & local secrets
+.env
+.env.local
+.env.*.local
+
+# OS-specific files (Windows & macOS)
+Thumbs.db
+ehthumbs.db
+Desktop.ini
+$RECYCLE.BIN/
+.DS_Store

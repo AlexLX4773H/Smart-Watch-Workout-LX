@@ -1,5 +1,9 @@
 package com.reppulse.wear.ui.screens
 
+import android.app.RemoteInput
+import android.view.inputmethod.EditorInfo
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -8,6 +12,8 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Delete
+import androidx.compose.material.icons.rounded.Edit
+import androidx.compose.material.icons.rounded.KeyboardVoice
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.runtime.Composable
@@ -36,6 +42,9 @@ import androidx.wear.compose.material3.Text
 import androidx.wear.compose.material3.TitleCard
 import androidx.wear.compose.material3.lazy.rememberTransformationSpec
 import androidx.wear.compose.material3.lazy.transformedHeight
+import androidx.wear.input.RemoteInputIntentHelper
+import androidx.wear.input.wearableExtender
+import com.reppulse.wear.data.db.ExerciseBlock
 import com.reppulse.wear.data.db.ExerciseBlockWithSets
 import com.reppulse.wear.data.db.SetPlan
 import com.reppulse.wear.data.repository.RepSchemePreset
@@ -43,6 +52,32 @@ import com.reppulse.wear.data.repository.WorkoutRepository
 import com.reppulse.wear.sensor.MotionProfileType
 import com.reppulse.wear.ui.components.SetTargetPickerOverlay
 import kotlinx.coroutines.launch
+
+private const val REMOTE_INPUT_NAME_KEY = "reppulse_name_input"
+
+private sealed interface RenameTarget {
+    data object Routine : RenameTarget
+    data class Exercise(val block: ExerciseBlock) : RenameTarget
+}
+
+private val QuickRoutineNames = listOf(
+    "Push Day",
+    "Pull Day",
+    "Upper Pyramid",
+    "Full Body",
+    "Arm Blaster",
+    "Home Bodyweight",
+)
+
+private val QuickExerciseNames = listOf(
+    "Push-ups",
+    "Dumbbell Curls",
+    "Hammer Curls",
+    "Squats",
+    "Shoulder Press",
+    "Lateral Raises",
+    "Pull-ups",
+)
 
 @Composable
 fun RoutineEditorScreen(
@@ -58,8 +93,28 @@ fun RoutineEditorScreen(
 
     var editingSet by remember { mutableStateOf<Pair<ExerciseBlockWithSets, SetPlan>?>(null) }
     var schemePickerForExercise by remember { mutableStateOf<ExerciseBlockWithSets?>(null) }
+    var renameTarget by remember { mutableStateOf<RenameTarget?>(null) }
     var showAddExerciseMenu by remember { mutableStateOf(false) }
     var showDeleteRoutineConfirm by remember { mutableStateOf(false) }
+
+    val remoteInputLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.StartActivityForResult(),
+    ) { result ->
+        val entered = result.data?.let { data ->
+            RemoteInput.getResultsFromIntent(data)?.getCharSequence(REMOTE_INPUT_NAME_KEY)?.toString()?.trim()
+        }
+        val activeTarget = renameTarget
+        val currentRoutine = routine
+        if (!entered.isNullOrBlank() && activeTarget != null && currentRoutine != null) {
+            scope.launch {
+                when (activeTarget) {
+                    RenameTarget.Routine -> repository.renameRoutine(currentRoutine.template, entered)
+                    is RenameTarget.Exercise -> repository.renameExercise(activeTarget.block, entered)
+                }
+            }
+        }
+        renameTarget = null
+    }
 
     val columnState = rememberTransformingLazyColumnState()
     val transformationSpec = rememberTransformationSpec()
@@ -136,6 +191,24 @@ fun RoutineEditorScreen(
                 )
             }
 
+            item {
+                FilledTonalButton(
+                    onClick = { renameTarget = RenameTarget.Routine },
+                    transformation = SurfaceTransformation(transformationSpec),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .transformedHeight(this, transformationSpec),
+                    icon = {
+                        Icon(
+                            imageVector = Icons.Rounded.Edit,
+                            contentDescription = null,
+                            modifier = Modifier.size(ButtonDefaults.IconSize),
+                        )
+                    },
+                    label = { Text("Rename Routine") },
+                )
+            }
+
             items(
                 items = currentRoutine.sortedExercises,
                 key = { it.exercise.id },
@@ -202,6 +275,16 @@ fun RoutineEditorScreen(
                                 },
                                 label = { Text("Calibrate") },
                             )
+                            FilledTonalButton(
+                                onClick = { renameTarget = RenameTarget.Exercise(block.exercise) },
+                                label = {
+                                    Icon(
+                                        imageVector = Icons.Rounded.Edit,
+                                        contentDescription = "Rename exercise",
+                                        modifier = Modifier.size(16.dp),
+                                    )
+                                },
+                            )
                             if (currentRoutine.exercises.size > 1) {
                                 FilledTonalButton(
                                     onClick = {
@@ -265,6 +348,70 @@ fun RoutineEditorScreen(
                 )
             }
         }
+    }
+
+    val activeRename = renameTarget
+    if (activeRename != null) {
+        val isRoutine = activeRename is RenameTarget.Routine
+        val titleText = if (isRoutine) "Rename Routine" else "Rename Exercise"
+        val presets = if (isRoutine) QuickRoutineNames else QuickExerciseNames
+
+        AlertDialog(
+            visible = true,
+            onDismissRequest = { renameTarget = null },
+            title = { Text(titleText) },
+            confirmButton = {
+                AlertDialogDefaults.DismissButton(
+                    onClick = { renameTarget = null },
+                )
+            },
+            content = {
+                item {
+                    Button(
+                        onClick = {
+                            runCatching {
+                                val intent = RemoteInputIntentHelper.createActionRemoteInputIntent()
+                                val remoteInputs = listOf(
+                                    RemoteInput.Builder(REMOTE_INPUT_NAME_KEY)
+                                        .setLabel(titleText)
+                                        .wearableExtender {
+                                            setEmojisAllowed(false)
+                                            setInputActionType(EditorInfo.IME_ACTION_DONE)
+                                        }
+                                        .build()
+                                )
+                                RemoteInputIntentHelper.putRemoteInputsExtra(intent, remoteInputs)
+                                remoteInputLauncher.launch(intent)
+                            }
+                        },
+                        modifier = Modifier.fillMaxWidth(),
+                        icon = {
+                            Icon(
+                                imageVector = Icons.Rounded.KeyboardVoice,
+                                contentDescription = null,
+                                modifier = Modifier.size(ButtonDefaults.IconSize),
+                            )
+                        },
+                        label = { Text("Voice / Keyboard") },
+                    )
+                }
+                items(presets) { presetName ->
+                    FilledTonalButton(
+                        onClick = {
+                            scope.launch {
+                                when (activeRename) {
+                                    RenameTarget.Routine -> repository.renameRoutine(currentRoutine.template, presetName)
+                                    is RenameTarget.Exercise -> repository.renameExercise(activeRename.block, presetName)
+                                }
+                                renameTarget = null
+                            }
+                        },
+                        modifier = Modifier.fillMaxWidth(),
+                        label = { Text(presetName) },
+                    )
+                }
+            },
+        )
     }
 
     val targetExercise = schemePickerForExercise

@@ -13,6 +13,7 @@ import androidx.wear.compose.navigation.rememberSwipeDismissableNavController
 import com.reppulse.wear.AppContainer
 import com.reppulse.wear.ui.screens.ActiveWorkoutScreen
 import com.reppulse.wear.ui.screens.CalibrationScreen
+import com.reppulse.wear.ui.screens.HistoryScreen
 import com.reppulse.wear.ui.screens.HomeScreen
 import com.reppulse.wear.ui.screens.RoutineEditorScreen
 import com.reppulse.wear.ui.screens.SettingsScreen
@@ -24,6 +25,7 @@ object Routes {
     const val CALIBRATION = "calibration/{exerciseBlockId}"
     const val ACTIVE_WORKOUT = "active_workout/{templateId}"
     const val SUMMARY = "summary/{sessionId}"
+    const val HISTORY = "history"
     const val SETTINGS = "settings"
 
     fun routineEditor(templateId: Long) = "routine_editor/$templateId"
@@ -57,6 +59,12 @@ fun RepPulseNavHost(container: AppContainer) {
                     },
                     onEditRoutine = { templateId ->
                         navController.navigate(Routes.routineEditor(templateId))
+                    },
+                    onOpenHistory = {
+                        navController.navigate(Routes.HISTORY)
+                    },
+                    onOpenSession = { sessionId ->
+                        navController.navigate(Routes.summary(sessionId))
                     },
                     onOpenSettings = {
                         navController.navigate(Routes.SETTINGS)
@@ -124,7 +132,16 @@ fun RepPulseNavHost(container: AppContainer) {
                     sessionId = sessionId,
                     repository = container.workoutRepository,
                     onDone = {
-                        navController.popBackStack(Routes.HOME, inclusive = false)
+                        navController.popBackStack()
+                    },
+                )
+            }
+
+            composable(Routes.HISTORY) {
+                HistoryScreen(
+                    repository = container.workoutRepository,
+                    onOpenSession = { sessionId ->
+                        navController.navigate(Routes.summary(sessionId))
                     },
                 )
             }

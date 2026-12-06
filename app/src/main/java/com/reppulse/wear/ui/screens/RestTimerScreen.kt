@@ -21,6 +21,7 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.wear.compose.material3.Button
@@ -31,8 +32,10 @@ import androidx.wear.compose.material3.Icon
 import androidx.wear.compose.material3.MaterialTheme
 import androidx.wear.compose.material3.ProgressIndicatorDefaults
 import androidx.wear.compose.material3.Text
+import androidx.wear.tooling.preview.devices.WearDevices
 import com.reppulse.wear.service.WorkoutPhase
 import com.reppulse.wear.service.WorkoutState
+import com.reppulse.wear.ui.theme.RepPulseTheme
 
 @Composable
 fun RestTimerScreen(
@@ -179,5 +182,24 @@ fun RestTimerScreen(
                 )
             }
         }
+    }
+}
+
+@Preview(device = WearDevices.SMALL_ROUND, showSystemUi = true)
+@Preview(device = WearDevices.LARGE_ROUND, showSystemUi = true)
+@Composable
+private fun RestTimerPreview() {
+    RepPulseTheme {
+        RestTimerScreen(
+            state = WorkoutState(
+                phase = WorkoutPhase.RESTING,
+                restRemainingSeconds = 42,
+                restTotalSeconds = 60,
+                nextSetPreview = "Push-ups • Set 2 • 12 reps",
+            ),
+            onAdjustRest = {},
+            onSkipRest = {},
+            onBeginNextSet = {},
+        )
     }
 }

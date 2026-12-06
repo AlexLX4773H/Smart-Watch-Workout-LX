@@ -121,6 +121,16 @@ interface WorkoutDao {
     fun observeRecentSessions(limit: Int = 15): Flow<List<WorkoutSessionWithLogs>>
 
     @Transaction
+    @Query("SELECT * FROM workout_sessions ORDER BY endedAt DESC")
+    fun observeAllSessions(): Flow<List<WorkoutSessionWithLogs>>
+
+    @Transaction
     @Query("SELECT * FROM workout_sessions WHERE id = :sessionId")
     suspend fun getSessionWithLogs(sessionId: Long): WorkoutSessionWithLogs?
+
+    @Query("DELETE FROM workout_sessions WHERE id = :sessionId")
+    suspend fun deleteSessionById(sessionId: Long)
+
+    @Query("DELETE FROM workout_sessions")
+    suspend fun clearAllSessions()
 }

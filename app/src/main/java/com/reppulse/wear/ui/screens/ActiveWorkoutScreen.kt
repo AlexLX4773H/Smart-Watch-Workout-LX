@@ -16,7 +16,6 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
-import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PlayArrow
@@ -35,6 +34,7 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -48,10 +48,15 @@ import androidx.wear.compose.material3.IconButtonDefaults
 import androidx.wear.compose.material3.MaterialTheme
 import androidx.wear.compose.material3.ProgressIndicatorDefaults
 import androidx.wear.compose.material3.Text
+import androidx.wear.tooling.preview.devices.WearDevices
 import com.reppulse.wear.AppContainer
 import com.reppulse.wear.data.preferences.UserSettings
+import com.reppulse.wear.sensor.RepDetectionUpdate
+import com.reppulse.wear.sensor.RepPhase
 import com.reppulse.wear.service.WorkoutForegroundService
 import com.reppulse.wear.service.WorkoutPhase
+import com.reppulse.wear.service.WorkoutState
+import com.reppulse.wear.ui.theme.RepPulseTheme
 
 @Composable
 fun ActiveWorkoutScreen(
@@ -100,6 +105,51 @@ fun ActiveWorkoutScreen(
         return
     }
 
+    ActiveWorkoutContent(
+        state = state,
+        showDebugOverlay = settings.sensorDebugOverlay,
+        onManualAdjustRep = { engine.manualAdjustRep(it) },
+        onTogglePause = {
+            if (state.phase == WorkoutPhase.PAUSED) {
+                engine.resumeWorkout()
+            } else {
+                engine.pauseWorkout()
+            }
+        },
+        onEndSetEarly = { engine.endSetEarly() },
+        onRequestFinish = { showEndConfirm = true },
+    )
+
+    AlertDialog(
+        visible = showEndConfirm,
+        onDismissRequest = { showEndConfirm = false },
+        title = { Text("End Workout?") },
+        text = { Text("Save completed sets and finish now?") },
+        confirmButton = {
+            AlertDialogDefaults.ConfirmButton(
+                onClick = {
+                    showEndConfirm = false
+                    engine.finishWorkoutNow()
+                },
+            )
+        },
+        dismissButton = {
+            AlertDialogDefaults.DismissButton(
+                onClick = { showEndConfirm = false },
+            )
+        },
+    )
+}
+
+@Composable
+fun ActiveWorkoutContent(
+    state: WorkoutState,
+    showDebugOverlay: Boolean,
+    onManualAdjustRep: (Int) -> Unit,
+    onTogglePause: () -> Unit,
+    onEndSetEarly: () -> Unit,
+    onRequestFinish: () -> Unit,
+) {
     val target = state.targetReps.coerceAtLeast(1)
     val progressFraction = (state.currentRep.toFloat() / target.toFloat()).coerceIn(0f, 1f)
     val isPaused = state.phase == WorkoutPhase.PAUSED
@@ -166,7 +216,7 @@ fun ActiveWorkoutScreen(
                 textAlign = TextAlign.Center,
             )
 
-            if (settings.sensorDebugOverlay) {
+            if (showDebugOverlay) {
                 val dbg = state.sensorDebugInfo
                 val debugText = if (dbg != null) {
                     val reason = dbg.rejectedReason?.let { " [$it]" } ?: ""
@@ -199,7 +249,7 @@ fun ActiveWorkoutScreen(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 FilledIconButton(
-                    onClick = { engine.manualAdjustRep(-1) },
+                    onClick = { onManualAdjustRep(-1) },
                     enabled = state.currentRep > 0,
                     colors = IconButtonDefaults.filledIconButtonColors(
                         containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
@@ -241,7 +291,7 @@ fun ActiveWorkoutScreen(
                 }
 
                 FilledIconButton(
-                    onClick = { engine.manualAdjustRep(+1) },
+                    onClick = { onManualAdjustRep(+1) },
                     colors = IconButtonDefaults.filledIconButtonColors(
                         containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
                         contentColor = MaterialTheme.colorScheme.onSurface,
@@ -263,9 +313,7 @@ fun ActiveWorkoutScreen(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 FilledIconButton(
-                    onClick = {
-                        if (isPaused) engine.resumeWorkout() else engine.pauseWorkout()
-                    },
+                    onClick = onTogglePause,
                     colors = IconButtonDefaults.filledIconButtonColors(
                         containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
                         contentColor = MaterialTheme.colorScheme.onSurface,
@@ -280,12 +328,12 @@ fun ActiveWorkoutScreen(
                 }
 
                 FilledTonalButton(
-                    onClick = { engine.endSetEarly() },
+                    onClick = onEndSetEarly,
                     label = { Text("End Set") },
                 )
 
                 FilledIconButton(
-                    onClick = { showEndConfirm = true },
+                    onClick = onRequestFinish,
                     colors = IconButtonDefaults.filledIconButtonColors(
                         containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
                         contentColor = MaterialTheme.colorScheme.error,
@@ -301,24 +349,37 @@ fun ActiveWorkoutScreen(
             }
         }
     }
+}
 
-    AlertDialog(
-        visible = showEndConfirm,
-        onDismissRequest = { showEndConfirm = false },
-        title = { Text("End Workout?") },
-        text = { Text("Save completed sets and finish now?") },
-        confirmButton = {
-            AlertDialogDefaults.ConfirmButton(
-                onClick = {
-                    showEndConfirm = false
-                    engine.finishWorkoutNow()
-                },
-            )
-        },
-        dismissButton = {
-            AlertDialogDefaults.DismissButton(
-                onClick = { showEndConfirm = false },
-            )
-        },
-    )
+@Preview(device = WearDevices.SMALL_ROUND, showSystemUi = true)
+@Preview(device = WearDevices.LARGE_ROUND, showSystemUi = true)
+@Composable
+private fun ActiveWorkoutPreview() {
+    RepPulseTheme {
+        ActiveWorkoutContent(
+            state = WorkoutState(
+                phase = WorkoutPhase.ACTIVE_SET,
+                currentExerciseName = "Push-ups",
+                currentSetNumber = 1,
+                totalSetsInExercise = 4,
+                currentRep = 9,
+                targetReps = 15,
+                isMotionActive = true,
+                sensorDebugInfo = RepDetectionUpdate(
+                    signal = 2.84f,
+                    phase = RepPhase.IN_REP_ASCENT,
+                    repCount = 9,
+                    repJustCounted = false,
+                    currentPeak = 3.1f,
+                    upperThreshold = 2.4f,
+                    lowerThreshold = 0.85f,
+                ),
+            ),
+            showDebugOverlay = true,
+            onManualAdjustRep = {},
+            onTogglePause = {},
+            onEndSetEarly = {},
+            onRequestFinish = {},
+        )
+    }
 }

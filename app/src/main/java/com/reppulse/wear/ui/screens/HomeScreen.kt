@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Edit
+import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.runtime.Composable
@@ -45,6 +46,8 @@ fun HomeScreen(
     onResumeOngoingWorkout: () -> Unit,
     onStartWorkout: (templateId: Long) -> Unit,
     onEditRoutine: (templateId: Long) -> Unit,
+    onOpenHistory: () -> Unit,
+    onOpenSession: (sessionId: Long) -> Unit,
     onOpenSettings: () -> Unit,
 ) {
     val templates by repository.observeTemplates().collectAsStateWithLifecycle(initialValue = emptyList())
@@ -198,8 +201,7 @@ fun HomeScreen(
                     key = { "session_${it.session.id}" },
                 ) { log ->
                     TitleCard(
-                        onClick = {},
-                        enabled = false,
+                        onClick = { onOpenSession(log.session.id) },
                         title = { Text(log.session.templateName) },
                         subtitle = {
                             Text(
@@ -213,6 +215,24 @@ fun HomeScreen(
                             .transformedHeight(this, transformationSpec),
                     )
                 }
+            }
+
+            item {
+                FilledTonalButton(
+                    onClick = onOpenHistory,
+                    transformation = SurfaceTransformation(transformationSpec),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .transformedHeight(this, transformationSpec),
+                    icon = {
+                        Icon(
+                            imageVector = Icons.Rounded.History,
+                            contentDescription = null,
+                            modifier = Modifier.size(ButtonDefaults.IconSize),
+                        )
+                    },
+                    label = { Text("Workout History") },
+                )
             }
 
             item {

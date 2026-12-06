@@ -11,6 +11,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.tooling.preview.Preview
 import androidx.wear.compose.foundation.lazy.TransformingLazyColumn
 import androidx.wear.compose.foundation.lazy.items
 import androidx.wear.compose.foundation.lazy.rememberTransformingLazyColumnState
@@ -25,8 +26,12 @@ import androidx.wear.compose.material3.Text
 import androidx.wear.compose.material3.TitleCard
 import androidx.wear.compose.material3.lazy.rememberTransformationSpec
 import androidx.wear.compose.material3.lazy.transformedHeight
+import androidx.wear.tooling.preview.devices.WearDevices
+import com.reppulse.wear.data.db.LoggedSet
+import com.reppulse.wear.data.db.WorkoutSession
 import com.reppulse.wear.data.db.WorkoutSessionWithLogs
 import com.reppulse.wear.data.repository.WorkoutRepository
+import com.reppulse.wear.ui.theme.RepPulseTheme
 
 @Composable
 fun SummaryScreen(
@@ -40,6 +45,17 @@ fun SummaryScreen(
         sessionWithLogs = repository.getSession(sessionId)
     }
 
+    SummaryContent(
+        sessionWithLogs = sessionWithLogs,
+        onDone = onDone,
+    )
+}
+
+@Composable
+fun SummaryContent(
+    sessionWithLogs: WorkoutSessionWithLogs?,
+    onDone: () -> Unit,
+) {
     val columnState = rememberTransformingLazyColumnState()
     val transformationSpec = rememberTransformationSpec()
 
@@ -48,16 +64,15 @@ fun SummaryScreen(
             state = columnState,
             contentPadding = contentPadding,
         ) {
-            val loaded = sessionWithLogs
-            if (loaded == null) {
+            if (sessionWithLogs == null) {
                 item {
                     ListHeader(modifier = Modifier.fillMaxWidth()) {
                         Text("Saving Summary...")
                     }
                 }
             } else {
-                val mins = loaded.durationSeconds / 60L
-                val secs = loaded.durationSeconds % 60L
+                val mins = sessionWithLogs.durationSeconds / 60L
+                val secs = sessionWithLogs.durationSeconds % 60L
 
                 item {
                     ListHeader(modifier = Modifier.fillMaxWidth()) {
@@ -69,10 +84,10 @@ fun SummaryScreen(
                     TitleCard(
                         onClick = {},
                         enabled = false,
-                        title = { Text(loaded.session.templateName) },
+                        title = { Text(sessionWithLogs.session.templateName) },
                         subtitle = {
                             Text(
-                                "${loaded.session.totalRepsCompleted} total reps • ${mins}m ${secs}s",
+                                "${sessionWithLogs.session.totalRepsCompleted} total reps • ${mins}m ${secs}s",
                                 color = MaterialTheme.colorScheme.primary,
                             )
                         },
@@ -84,8 +99,8 @@ fun SummaryScreen(
                 }
 
                 items(
-                    items = loaded.loggedSets,
-                    key = { it.id },
+                    items = sessionWithLogs.loggedSets,
+                    key = { "${it.id}_${it.exerciseName}_${it.setNumber}" },
                 ) { log ->
                     TitleCard(
                         onClick = {},
@@ -123,5 +138,30 @@ fun SummaryScreen(
                 }
             }
         }
+    }
+}
+
+@Preview(device = WearDevices.LARGE_ROUND, showSystemUi = true)
+@Composable
+private fun SummaryPreview() {
+    RepPulseTheme {
+        SummaryContent(
+            sessionWithLogs = WorkoutSessionWithLogs(
+                session = WorkoutSession(
+                    id = 1L,
+                    templateName = "Upper Body Pyramid",
+                    startedAt = 1_000L,
+                    endedAt = 601_000L,
+                    totalRepsCompleted = 45,
+                ),
+                loggedSets = listOf(
+                    LoggedSet(1L, 1L, "Push-ups", 1, 15, 15, 32),
+                    LoggedSet(2L, 1L, "Push-ups", 2, 12, 12, 28),
+                    LoggedSet(3L, 1L, "Push-ups", 3, 10, 10, 24),
+                    LoggedSet(4L, 1L, "Push-ups", 4, 8, 8, 20),
+                ),
+            ),
+            onDone = {},
+        )
     }
 }

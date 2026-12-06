@@ -27,6 +27,9 @@ class WorkoutRepository(
     fun observeRecentSessions(limit: Int = 15): Flow<List<WorkoutSessionWithLogs>> =
         dao.observeRecentSessions(limit)
 
+    fun observeAllSessions(): Flow<List<WorkoutSessionWithLogs>> =
+        dao.observeAllSessions()
+
     suspend fun getTemplate(templateId: Long): WorkoutTemplateWithExercises? =
         dao.getTemplateWithExercises(templateId)
 
@@ -35,6 +38,14 @@ class WorkoutRepository(
 
     suspend fun getSession(sessionId: Long): WorkoutSessionWithLogs? =
         dao.getSessionWithLogs(sessionId)
+
+    suspend fun deleteSession(sessionId: Long) {
+        dao.deleteSessionById(sessionId)
+    }
+
+    suspend fun clearHistory() {
+        dao.clearAllSessions()
+    }
 
     suspend fun ensureSeeded() {
         seedMutex.withLock {
@@ -100,6 +111,13 @@ class WorkoutRepository(
 
     suspend fun deleteExercise(exerciseBlockId: Long) {
         dao.deleteExerciseBlockById(exerciseBlockId)
+    }
+
+    suspend fun renameExercise(block: ExerciseBlock, newName: String) {
+        val cleanName = newName.trim()
+        if (cleanName.isNotEmpty()) {
+            dao.updateExerciseBlock(block.copy(name = cleanName))
+        }
     }
 
     suspend fun addSetToExercise(exerciseBlockId: Long) {
